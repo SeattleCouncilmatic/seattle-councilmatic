@@ -10,10 +10,11 @@ available and stack (sidebar below) on narrow clients — no media queries,
 which many email clients strip. Outlook's Word renderer ignores
 inline-block sizing and stacks the columns; acceptable degradation.
 
-Slots reserved for later phases: {{ intro }} renders from llm_payload
-(Phase 3) and {% if item.blurb %} per item stays dark until Phase 5.
-Inline styles only; absolute URLs built from {{ site_base }} — there's no
-request context at send time.
+ALL user-facing digest copy lives here and in digest.txt — including the
+intro below, which is deliberately template-side (not assembled in Python)
+so it's editable where you'd look for it. {% if item.blurb %} per item stays
+dark until Phase 5. Inline styles only; absolute URLs built from
+{{ site_base }} — there's no request context at send time.
 {% endcomment %}
 <div style="margin:0 auto;max-width:600px;padding:16px 8px;font-family:system-ui,-apple-system,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif;color:#1f2937;background:#ffffff;">
 
@@ -26,11 +27,19 @@ request context at send time.
     </p>
   </div>
 
-{% if intro_paragraphs %}
+{% comment %} Intro. Mirrors the section order below: recent council
+activity first, then key legislation. Quiet weeks skip it for the quiet
+message instead. {% endcomment %}
+{% if not quiet %}
   <div style="margin:0 0 18px;">
-    {% for para in intro_paragraphs %}
-    <p style="margin:0 0 12px;font-size:15.5px;line-height:1.65;color:#1f2937;">{{ para }}</p>
-    {% endfor %}
+    <p style="margin:0 0 12px;font-size:15.5px;line-height:1.65;color:#1f2937;">
+      Here's your {{ cadence }} roundup of Seattle City Council activity
+      matched to your district and the topics you follow.
+    </p>
+    <p style="margin:0 0 12px;font-size:15.5px;line-height:1.65;color:#1f2937;">
+      Below you'll find{% if meeting_items %} recent council activity ({{ meeting_items|length }} meeting recap{{ meeting_items|length|pluralize }}){% endif %}{% if meeting_items and bill_items %}, followed by{% endif %}{% if bill_items %} updates on key legislation ({{ bill_items|length }} bill{{ bill_items|length|pluralize }}){% endif %}.{% if upcoming_items %} {{ upcoming_items|length }} upcoming meeting{{ upcoming_items|length|pluralize }} your councilmembers take part in {{ upcoming_items|length|pluralize:"is,are" }} listed in the sidebar.{% endif %}
+      Follow any link for the full details on Seattle Councilmatic.
+    </p>
   </div>
 {% endif %}
 

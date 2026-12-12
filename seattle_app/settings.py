@@ -3,6 +3,9 @@ import dj_database_url
 from pathlib import Path
 from dotenv import load_dotenv
 
+def _csv(name, default=""):
+    return [v.strip() for v in os.getenv(name, default).split(",") if v.strip()]
+
 # Load environment variables from .env file
 load_dotenv()
 
@@ -248,7 +251,7 @@ CLAUDE_CODE_SECTION_MODEL = os.getenv("CLAUDE_CODE_SECTION_MODEL", "claude-sonne
 CLAUDE_LEGISLATION_MODEL = os.getenv("CLAUDE_LEGISLATION_MODEL", "claude-sonnet-5")
 # Opus: gold-standard summaries of a curated section set; the outputs become
 # few-shot examples for the bulk Sonnet run. Calibration only — not bulk.
-CLAUDE_BOOTSTRAP_MODEL = os.getenv("CLAUDE_BOOTSTRAP_MODEL", "claude-opus-4-8")
+CLAUDE_BOOTSTRAP_MODEL = os.getenv("CLAUDE_BOOTSTRAP_MODEL", "claude-opus-5")
 # Sonnet: balanced cost/quality for interactive chat.
 CLAUDE_CHAT_MODEL = os.getenv("CLAUDE_CHAT_MODEL", "claude-sonnet-5")
 # Sonnet: short structured-JSON tagging task (1-3 enum tags per bill).
@@ -271,11 +274,6 @@ CLAUDE_EVENT_SUMMARY_MODEL = os.getenv("CLAUDE_EVENT_SUMMARY_MODEL", "claude-son
 # bills it has handled. Only 9 committees and re-summarized solely on change
 # (content_hash), so cost is negligible.
 CLAUDE_COMMITTEE_SUMMARY_MODEL = os.getenv("CLAUDE_COMMITTEE_SUMMARY_MODEL", "claude-sonnet-5")
-# Model for the digest intro (#238/#239) IF the LLM intro is turned on
-# (DIGEST_LLM_BACKEND below — off by default). When on, Sonnet is the choice:
-# the intro is a short editorial opening (2-4 connected paragraphs) and Haiku
-# failed the quality gate (thin, forced). Sonnet batched is ~$0.006/send.
-CLAUDE_DIGEST_MODEL = os.getenv("CLAUDE_DIGEST_MODEL", "claude-sonnet-5")
 
 # Outbound email (pipeline health alerts — #210; and any future notifications).
 # Set the SMTP vars in the environment to enable real sending. Without
@@ -291,9 +289,11 @@ if EMAIL_HOST:
     EMAIL_USE_TLS = os.getenv("EMAIL_USE_TLS", "True").lower() == "true"
 else:
     EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
-DEFAULT_FROM_EMAIL = os.getenv(
-    "DEFAULT_FROM_EMAIL", "Seattle Councilmatic <noreply@seattlecouncilmatic.org>"
-)
+DEFAULT_FROM_EMAIL = os.getenv("DEFAULT_FROM_EMAIL")
+SERVER_EMAIL       = os.getenv("SERVER_EMAIL", DEFAULT_FROM_EMAIL)
+
+ADMINS   = [("Jimmie", addr) for addr in _csv("ALERT_RECIPIENTS")]
+MANAGERS = ADMINS
 
 # Pipeline health alerting (#210). `check_pipeline_health` runs on its own cron
 # tick and emails when no successful full-cycle has finished within
@@ -336,16 +336,11 @@ DIGEST_POSTAL_ADDRESS = os.getenv("DIGEST_POSTAL_ADDRESS", "")
 # server (which proxies /digests/* to Django); prod sets the public origin
 # — on the Phase 4 launch checklist.
 DIGEST_SITE_BASE_URL = os.getenv("DIGEST_SITE_BASE_URL", "http://localhost:5173")
-# Send-time LLM backend for the digest intro (#238), behind the
-# DigestLLMClient interface: "none" (the DEFAULT — skip the LLM and use the
-# deterministic boilerplate intro; no per-send cost or batch latency),
-# "anthropic" (Batch API editorial intro — CLAUDE_DIGEST_MODEL above), or
-# "openai" (provider-hosted OSS stub — future expansion D). The AI intro
-# reached a good bar but was shelved for launch as not worth the cost/tuning;
-# flip this to "anthropic" to bring it back with no other changes. With
-# "anthropic" and no ANTHROPIC_API_KEY, compose degrades to boilerplate
-# rather than failing — the intro never blocks the digest.
-DIGEST_LLM_BACKEND = os.getenv("DIGEST_LLM_BACKEND", "none")
+# NOTE: there is deliberately no LLM in the digest send path. An
+# LLM-written intro was built and evaluated (#238/#239) and removed: the
+# intro is plain copy in digests/templates/email/digest.{html,txt}. Keep
+# it that way unless there's a clear reason — no model call means no
+# per-send cost, no batch latency, and no prompt to tune.
 
 # Logging (#205). The project previously defined no LOGGING, so settings.LOGGING
 # was Django's default {} — which is what made pupa's CLI KeyError (#216). A real

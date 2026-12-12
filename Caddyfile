@@ -48,3 +48,7 @@ seattlecouncilmatic.org {
 	# matches modern best practice for canonicalization redirects.
 	redir https://www.seattlecouncilmatic.org{uri} 308
 }
+
+seattlecouncilmatic.com, www.seattlecouncilmatic.com {
+	redir https://www.seattlecouncilmatic.org{uri} 308
+}
