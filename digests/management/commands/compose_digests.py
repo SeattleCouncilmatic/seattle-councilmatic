@@ -7,10 +7,6 @@ and creates a ``DigestSend(status=pending)`` carrying the
 ``matched_item_ids`` snapshot. ``send_digest_batches`` renders and delivers
 pending rows — the row is the compose→send handoff, no state files.
 
-Phase 3 adds the Anthropic Batch submit here (intro paragraph per
-subscriber); the pending rows are already shaped for it (``llm_payload``
-stays NULL until then).
-
 Zero-match handling per the plan: weekly subscribers still get a short
 "quiet week" digest (the cadence promise is a weekly email); daily
 subscribers are skipped entirely (daily is "when there's news").
@@ -20,6 +16,7 @@ Usage:
     python manage.py compose_digests --cadence daily --dry-run
     python manage.py compose_digests --cadence weekly --limit 3
 """
+import logging
 from datetime import date
 
 from django.core.management.base import BaseCommand
@@ -28,6 +25,8 @@ from django.utils import timezone
 
 from digests.models import DigestSend, Subscriber
 from digests.services import personalization
+
+logger = logging.getLogger(__name__)
 
 
 class Command(BaseCommand):
@@ -42,7 +41,8 @@ class Command(BaseCommand):
         parser.add_argument(
             "--dry-run",
             action="store_true",
-            help="Report per-subscriber match counts without creating rows.",
+            help="Report per-subscriber match counts without creating rows "
+            "or calling the API.",
         )
         parser.add_argument(
             "--limit",

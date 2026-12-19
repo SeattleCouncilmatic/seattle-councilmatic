@@ -3,9 +3,8 @@
 Picks up ``DigestSend(status=pending)`` rows written by ``compose_digests``,
 re-fetches item content from the ``matched_item_ids`` snapshot, renders the
 HTML + plaintext pair, and hands the message to the configured
-``DigestEmailClient``. In Phase 3 this command also polls the Anthropic
-Batch and merges the intro into ``llm_payload`` before rendering — the
-``intro`` template slot already reads from there.
+``DigestEmailClient``. There's no model call in this path — the intro is
+plain copy in ``templates/email/digest.{html,txt}``.
 
 SMTP safety: the SMTP transport is TEST-TO-SELF ONLY, never real
 subscribers (no bounce handling, relay volume caps). Outside DEBUG the
@@ -59,7 +58,7 @@ class Command(BaseCommand):
     def handle(self, *args, **opts):
         pending = list(
             DigestSend.objects.filter(status=DigestSend.STATUS_PENDING)
-            .select_related("subscriber")
+            .select_related("subscriber", "subscriber__preferences")
             .order_by("created_at")[: opts["limit"]]
         )
         if not pending:
@@ -117,6 +116,10 @@ class Command(BaseCommand):
     def _deliver(self, client, send):
         subscriber = send.subscriber
         items = personalization.items_from_snapshot(send.matched_item_ids)
+        # Fresh at send time, deliberately not snapshotted: forward-looking
+        # content must not go stale between compose and send, and quiet
+        # weeks render it too.
+        upcoming = personalization.upcoming_meetings(subscriber.preferences)
         base = settings.DIGEST_SITE_BASE_URL.rstrip("/")
         unsubscribe_url = (
             f"{base}/digests/unsubscribe?token="
@@ -124,13 +127,11 @@ class Command(BaseCommand):
         )
         context = {
             "cadence": send.cadence,
-            # Phase 3 writes {"intro": ...} to llm_payload; renders as soon
-            # as it does.
-            "intro": (send.llm_payload or {}).get("intro"),
             "quiet": not items,
             "window_label": timezone.localdate().strftime("%B %d, %Y"),
             "bill_items": [i for i in items if i["type"] == "bill"],
             "meeting_items": [i for i in items if i["type"] == "meeting"],
+            "upcoming_items": upcoming,
             "site_base": base,
             "manage_url": (
                 f"{base}/digests/manage?token="

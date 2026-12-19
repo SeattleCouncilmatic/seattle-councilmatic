@@ -1,31 +1,44 @@
 {% autoescape off %}SEATTLE COUNCILMATIC
 Your {{ cadence }} council digest{% if window_label %} - {{ window_label }}{% endif %}
-{% if intro %}
-{{ intro }}
+{% if not quiet %}
+Here's your {{ cadence }} roundup of Seattle City Council activity matched
+to your district and the topics you follow.
+
+Below you'll find{% if meeting_items %} recent council activity ({{ meeting_items|length }} meeting recap{{ meeting_items|length|pluralize }}){% endif %}{% if meeting_items and bill_items %}, followed by{% endif %}{% if bill_items %} updates on key legislation ({{ bill_items|length }} bill{{ bill_items|length|pluralize }}){% endif %}.{% if upcoming_items %} {{ upcoming_items|length }} upcoming meeting{{ upcoming_items|length|pluralize }} your councilmembers take part in {{ upcoming_items|length|pluralize:"is,are" }} listed in the sidebar.{% endif %} Follow any link for the full details on Seattle Councilmatic.
 {% endif %}{% if quiet %}
 A quiet week at Seattle City Council - nothing matched your interests
 since the last digest. We'll be back next week; in the meantime you can
 browse recent legislation any time: {{ site_base }}/legislation
-{% endif %}{% if bill_items %}
-LEGISLATION
------------
-{% for item in bill_items %}
-{{ item.identifier }} - {{ item.short_title }}
-  Why: {{ item.reasons|join:"; " }}{% if item.latest_action %}
-  Latest action{% if item.date %} ({{ item.date }}){% endif %}: {{ item.latest_action }}{% endif %}{% if item.blurb %}
-  {{ item.blurb }}{% endif %}{% if item.summary %}
-  {{ item.summary }}{% endif %}
-  {{ site_base }}{{ item.url_path }}
-{% endfor %}{% endif %}{% if meeting_items %}
-COMMITTEE MEETINGS
-------------------
+{% endif %}{% if meeting_items %}
+RECENT COUNCIL ACTIVITY
+-----------------------
 {% for item in meeting_items %}
 {{ item.title }}{% if item.date %} - {{ item.date }}{% endif %}
   Why: {{ item.reasons|join:"; " }}{% if item.blurb %}
   {{ item.blurb }}{% endif %}{% if item.summary %}
   {{ item.summary }}{% endif %}
   {{ site_base }}{{ item.url_path }}
-{% endfor %}{% endif %}
+{% endfor %}{% endif %}{% if bill_items %}
+KEY LEGISLATION
+---------------
+{% for item in bill_items %}
+{{ item.identifier }} - {{ item.short_title }}{% if item.subtitle %}
+  {{ item.subtitle }}{% endif %}{% if item.tags %}
+  Topics: {% for tag in item.tags %}{{ tag.name }}{% if not forloop.last %}, {% endif %}{% endfor %}{% endif %}
+  Why: {{ item.reasons|join:"; " }}{% if item.latest_action %}
+  Latest action{% if item.date %} ({{ item.date }}){% endif %}: {{ item.latest_action }}{% endif %}{% if item.blurb %}
+  {{ item.blurb }}{% endif %}{% if item.summary %}
+  {{ item.summary }}{% endif %}
+  {{ site_base }}{{ item.url_path }}
+{% endfor %}{% endif %}{% if upcoming_items %}
+COMING UP
+---------
+{% for item in upcoming_items %}
+{{ item.date_label }}{% if item.time_label %} {{ item.time_label }}{% endif %} - {{ item.title }}
+  {{ site_base }}{{ item.url_path }}
+{% endfor %}
+(Council and committee meetings your councilmembers take part in.)
+{% endif %}
 --
 You're receiving this because you subscribed to Seattle Councilmatic
 email digests.
