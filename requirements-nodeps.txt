@@ -1,0 +1,13 @@
+# Installed with `pip install --no-deps -r requirements-nodeps.txt`,
+# after requirements.txt, which carries these packages' dependencies.
+# See the note beside opencivicdata in requirements.txt for why.
+#
+# Pinned to a specific commit on the 5.x branch rather than the branch
+# HEAD zip: a branch URL re-downloads whatever is currently at HEAD on
+# every `docker compose ... --build`, which means dev and prod images can
+# end up with different versions of the package without anything in our
+# repo changing. That divergence hit us on 2026-05-16 (issue #187) when a
+# seattle_app migration declared a dep on a councilmatic_core node that
+# only existed in dev's image. Bump this pin intentionally when adopting
+# upstream changes.
+django-councilmatic @ git+https://github.com/datamade/django-councilmatic@0e49735448bb3f558b7af2c389a2834292ad0491
