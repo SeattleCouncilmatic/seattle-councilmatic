@@ -364,10 +364,14 @@ docker compose -f docker-compose.prod.yml exec -T postgres \
 #    Expect: no output. "already exists" errors for the postgis
 #    extension or the public schema are harmless; anything else isn't.
 
-# 6. Compare the counts from step 2, then bring the app back.
+# 6. Compare the counts from step 2.
 docker compose -f docker-compose.prod.yml exec -T postgres \
     psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Atc \
     "select count(*) from opencivicdata_bill; select count(*) from opencivicdata_event;"
+# 7. A restore carries no planner statistics, so early queries can be
+#    slow. Rebuild them before traffic returns.
+docker compose -f docker-compose.prod.yml exec -T postgres \
+    vacuumdb -U "$POSTGRES_USER" -d "$POSTGRES_DB" --analyze-in-stages
 docker compose -f docker-compose.prod.yml up -d --build app scheduler
 docker compose -f docker-compose.prod.yml exec app python manage.py migrate
 ```
