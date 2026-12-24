@@ -47,7 +47,7 @@ services:
 
   postgres:
     container_name: seattle_postgres
-    image: postgis/postgis:14-3.2
+    image: postgis/postgis:18-3.7
     platform: linux/amd64
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres"]
@@ -65,7 +65,11 @@ services:
       POSTGRES_USER:     ${POSTGRES_USER:-councilmatic_app}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in .env}
     volumes:
-      - seattle_postgres_data:/var/lib/postgresql/data
+      # Postgres 18 images keep data under /var/lib/postgresql/18/docker
+      # and would not use a volume at the old /var/lib/postgresql/data path.
+      # New volume name so the Postgres 14 volume stays put for rollback;
+      # see "Upgrade Postgres (dump and restore)" in DEPLOY.md.
+      - seattle_postgres18_data:/var/lib/postgresql
       # Bind-mount so scripts/backup-db.sh on the host can write
       # pg_dump output here without needing to docker-cp.
       - ./backups:/backups
@@ -105,7 +109,7 @@ services:
     restart: unless-stopped
 
 volumes:
-  seattle_postgres_data:
+  seattle_postgres18_data:
   seattle_cron_logs:
   caddy_data:
   caddy_config:

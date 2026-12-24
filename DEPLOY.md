@@ -314,6 +314,73 @@ docker compose -f docker-compose.prod.yml exec app \
     python manage.py migrate
 ```
 
+### Upgrade Postgres (dump and restore)
+
+Postgres major versions can't read each other's data directories, so a
+major upgrade (14 → 18 here) is a dump from the old container and a
+restore into a new one. The compose files point at a new volume,
+`seattle_postgres18_data`, so the old `seattle_postgres_data` volume is
+left untouched for rollback.
+
+Pick a window between pipeline runs: the scheduler runs at 00, 06, 12
+and 18 Pacific and polls batches an hour after each, so a weekday
+between 08:00 and 11:00 Pacific is clear. Expect the site to be down
+for the length of the restore.
+
+Run this **before** pulling the release that changes the compose files,
+while the Postgres 14 container is still the running one:
+
+```bash
+cd /opt/seattle_councilmatic
+set -a && . ./.env && set +a
+
+# 1. Stop writers, then take a fresh dump.
+docker compose -f docker-compose.prod.yml stop app scheduler
+./scripts/backup-db.sh
+DUMP=$(ls -t backups/seattle_*.dump | head -1); echo "$DUMP"
+#    Expect: backups/seattle_<timestamp>.dump, several MB, not 0 bytes.
+
+# 2. Note row counts to compare after the restore.
+docker compose -f docker-compose.prod.yml exec -T postgres \
+    psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Atc \
+    "select count(*) from opencivicdata_bill; select count(*) from opencivicdata_event;"
+
+# 3. Stop the old container, then pull the release.
+docker compose -f docker-compose.prod.yml stop postgres
+git pull
+
+# 4. Start the new Postgres. It initialises the new volume and creates
+#    the role and database from .env.
+docker compose -f docker-compose.prod.yml up -d postgres
+docker compose -f docker-compose.prod.yml exec -T postgres \
+    psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Atc "select version();"
+#    Expect: PostgreSQL 18.x
+
+# 5. Restore. pg_restore -j needs a seekable file, not stdin, so read
+#    the dump through the /backups bind mount.
+docker compose -f docker-compose.prod.yml exec -T postgres \
+    pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" -j 2 --no-owner \
+    "/backups/$(basename "$DUMP")"
+#    Expect: no output. "already exists" errors for the postgis
+#    extension or the public schema are harmless; anything else isn't.
+
+# 6. Compare the counts from step 2, then bring the app back.
+docker compose -f docker-compose.prod.yml exec -T postgres \
+    psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Atc \
+    "select count(*) from opencivicdata_bill; select count(*) from opencivicdata_event;"
+docker compose -f docker-compose.prod.yml up -d --build app scheduler
+docker compose -f docker-compose.prod.yml exec app python manage.py migrate
+```
+
+Rollback: `docker compose -f docker-compose.prod.yml down`, check out
+the previous release (image `postgis/postgis:14-3.2` with
+`seattle_postgres_data:/var/lib/postgresql/data`), and `up -d`. The old
+volume still holds the data as it was at step 1.
+
+Once the new database has run cleanly for a while, remove the old
+volume with `docker volume rm <project>_seattle_postgres_data`
+(`docker volume ls` shows the full name).
+
 ### Rotate `DJANGO_SECRET_KEY`
 
 Editing `.env` and restarting `app` is enough; no migration needed.
