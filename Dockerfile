@@ -3,7 +3,7 @@
 # up via STATICFILES_DIRS. In dev (docker-compose.yml) the Vite dev
 # server runs as a separate service for HMR; this stage only matters
 # for production images where Django serves the built bundle.
-FROM node:20-alpine AS frontend-build
+FROM node:24-alpine AS frontend-build
 WORKDIR /app/frontend
 COPY frontend/package*.json ./
 RUN npm ci
