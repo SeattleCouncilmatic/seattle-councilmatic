@@ -3,7 +3,7 @@ goes through (#231).
 
 Two planned implementations, selected by ``DIGEST_EMAIL_BACKEND``:
 
-- ``smtp`` (this file, the Phase 1-3 default): Django's mail machinery on
+- ``smtp`` (this file, the pre-launch default): Django's mail machinery on
   the same ``EMAIL_*`` config the pipeline-health alerts use. **Test-to-self
   only, never real subscribers** — Gmail-class relays aren't bulk senders,
   cap daily volume, and provide no bounce/complaint handling.
@@ -11,8 +11,7 @@ Two planned implementations, selected by ``DIGEST_EMAIL_BACKEND``:
   content phases can ship real email to your own inbox before any Postmark
   account, domain warmup, or DMARC work exists.
 
-Mirrors the ``DigestLLMClient`` pattern: callers depend on the interface,
-only the transport differs.
+Callers depend on the interface; only the transport differs.
 """
 from dataclasses import dataclass, field
 

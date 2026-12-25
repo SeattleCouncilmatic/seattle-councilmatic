@@ -164,8 +164,14 @@ class DigestSend(models.Model):
     ``send_digest_batches`` renders from the snapshot and flips it to ``sent``
     (or ``failed``). The row IS the compose state — the plan's JSON state
     files predate the #208 state-lives-in-the-DB refactor. Also used for
-    dedup (one send per cadence per day), audit, cost attribution, and as
-    the snapshot the future feed page re-renders."""
+    dedup (one send per cadence per day), audit, and as the snapshot the
+    future feed page re-renders.
+
+    (An LLM-written intro lived here briefly via ``llm_payload`` /
+    ``compose_batch_id``; both were dropped in 0005 when the digest went
+    all-boilerplate — the intro is plain copy in the email templates. If
+    an LLM intro ever returns, re-add the columns then rather than carry
+    dead schema.)"""
 
     CADENCE_WEEKLY = "weekly"
     CADENCE_DAILY = "daily"
@@ -218,13 +224,6 @@ class DigestSend(models.Model):
         default="",
         help_text="Provider message id. Empty under the SMTP transport.",
     )
-    compose_batch_id = models.CharField(
-        max_length=100,
-        blank=True,
-        default="",
-        help_text="Anthropic Batch this send's LLM content came from. Empty "
-        "for non-LLM sends (Phase 2 templated digests).",
-    )
     bounce_status = models.CharField(
         max_length=32,
         blank=True,
@@ -238,12 +237,6 @@ class DigestSend(models.Model):
         "digest — not a live query. Reasons are the compose-time match "
         "explanations; content (titles, summaries) is re-fetched by id at "
         "render time. Read by the future feed page.",
-    )
-    llm_payload = models.JSONField(
-        null=True,
-        blank=True,
-        help_text="Parsed LLM output for this send ({intro} in v1). Stored "
-        "so re-render/debug never needs a second LLM call.",
     )
 
     class Meta:

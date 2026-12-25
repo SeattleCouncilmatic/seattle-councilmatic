@@ -2,10 +2,8 @@
 set -e  # Exit on error
 
 # Compose + deliver one digest cadence (Phase 2, #235). Compose snapshots
-# matches into pending DigestSend rows; send renders and delivers them —
-# no LLM batch yet, so the two run back-to-back. Phase 3 inserts the
-# Anthropic Batch submit/poll between them (this wrapper grows the poll
-# loop, mirroring poll_llm_batches.sh).
+# matches into pending DigestSend rows; send renders and delivers them.
+# No LLM step and nothing async, so the two run back-to-back.
 #
 # Prod safety before Phase 4: send_digest_batches refuses the SMTP
 # transport outside DEBUG (and exits quietly when there's nothing to
