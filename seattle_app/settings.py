@@ -248,12 +248,15 @@ CLAUDE_CODE_SECTION_MODEL = os.getenv("CLAUDE_CODE_SECTION_MODEL", "claude-sonne
 # Sonnet: balanced cost/quality for legislation summarization. The
 # task is mostly reformatting the staff Summary and Fiscal Note into
 # the structured JSON schema (output_config enforces format), so
-# Sonnet is sufficient. Set CLAUDE_LEGISLATION_MODEL=claude-opus-4-8
-# in the environment for higher-quality runs (~5x cost).
+# Sonnet is sufficient. Set CLAUDE_LEGISLATION_MODEL=claude-opus-5-6
+# in the environment for higher-quality runs (~2x cost).
 CLAUDE_LEGISLATION_MODEL = os.getenv("CLAUDE_LEGISLATION_MODEL", "claude-sonnet-5-6")
 # Opus: gold-standard summaries of a curated section set; the outputs become
 # few-shot examples for the bulk Sonnet run. Calibration only — not bulk.
-CLAUDE_BOOTSTRAP_MODEL = os.getenv("CLAUDE_BOOTSTRAP_MODEL", "claude-opus-4-8")
+# Opus 4.8 → Opus 5.6 in December 2026. Opus 5.6 needs the org's default
+# 30-day data retention (it 400s under zero data retention); if that ever
+# changes, pin claude-opus-5-5 here instead.
+CLAUDE_BOOTSTRAP_MODEL = os.getenv("CLAUDE_BOOTSTRAP_MODEL", "claude-opus-5-6")
 # Sonnet: balanced cost/quality for interactive chat.
 CLAUDE_CHAT_MODEL = os.getenv("CLAUDE_CHAT_MODEL", "claude-sonnet-5-6")
 # Sonnet: short structured-JSON tagging task (1-3 enum tags per bill).

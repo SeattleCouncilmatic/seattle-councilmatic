@@ -542,8 +542,13 @@ class ClaudeService:
         full_text: str,
         model: Optional[str] = None,
         max_tokens: int = 1024,
+        effort: Optional[str] = None,
     ) -> tuple[str, str]:
-        """Return (summary_text, model_used) for a single SMC section."""
+        """Return (summary_text, model_used) for a single SMC section.
+
+        ``effort`` sets ``output_config.effort`` on models that take it. Left
+        unset, the model's own default applies (``medium`` on the 5.6 models).
+        """
         model = model or settings.CLAUDE_CODE_SECTION_MODEL
         user_content = (
             f"Section: SMC {section_number}\n"
@@ -566,6 +571,8 @@ class ClaudeService:
         }
         if _supports_adaptive_thinking(model):
             kwargs["thinking"] = {"type": "adaptive"}
+            if effort:
+                kwargs["output_config"] = {"effort": effort}
 
         response = self.client.messages.create(**kwargs)
         problem = unusable_stop_reason(response)
