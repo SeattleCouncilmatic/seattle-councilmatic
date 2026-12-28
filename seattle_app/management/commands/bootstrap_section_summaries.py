@@ -112,10 +112,16 @@ class Command(BaseCommand):
                 title=section.title,
                 full_text=section.full_text,
                 model=model,
-                # Cap above the prompt's 400-word target so adaptive thinking
-                # has headroom and we don't truncate mid-sentence on the long
-                # substantive-policy archetype (25.05.675 hit the 1024 default).
-                max_tokens=1500,
+                # Thinking counts toward the cap and can't be turned off on
+                # Opus 5.6, so leave far more than the prompt's 400-word
+                # target (25.05.675 hit 1024 even on Opus 4.7). Only tokens
+                # actually produced are billed. A response that still hits
+                # the cap raises rather than saving a truncated example.
+                max_tokens=8000,
+                # Gold-standard calibration: keep the depth Opus 4.8 ran at
+                # by default (high). Opus 5.6 would otherwise default to
+                # medium.
+                effort="high",
             )
 
             self.stdout.write(summary)

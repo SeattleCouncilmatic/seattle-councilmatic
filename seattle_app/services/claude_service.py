@@ -461,9 +461,38 @@ class LegislationAnalysis:
 
 
 def _supports_adaptive_thinking(model: str) -> bool:
-    # Haiku 4.5 does not support adaptive thinking or the effort parameter
-    # and will 400 if either is sent. Opus and Sonnet 4.6+ support both.
-    return "haiku" not in model.lower()
+    # Haiku 4.5 (and the Claude 3 models) do not support adaptive thinking or
+    # the effort parameter and will 400 if either is sent. Haiku 5.5, and
+    # Opus and Sonnet 4.6+, support both. Haiku 5.5 runs adaptive thinking
+    # even when ``thinking`` is omitted, so sending it explicitly with an
+    # effort level is what keeps its thinking bounded.
+    m = model.lower()
+    return not (m.startswith("claude-3") or "haiku-4" in m or "haiku-3" in m)
+
+
+# Stop reasons whose response must not be used as a finished answer:
+#   * ``max_tokens`` — output (or structured JSON) cut off mid-way; thinking
+#     counts toward the cap, so this is how a too-small max_tokens shows up.
+#   * ``refusal`` — a safety classifier declined; content may be partial.
+#   * ``schema_enforcement_failed`` — new on Sonnet 5.6 / Opus 5.6: with
+#     ``output_config.format`` the output never matched the schema. It is a
+#     billed HTTP 200 (``succeeded`` in a batch) and the SDK doesn't raise;
+#     the content can be empty or cut short. Resending can succeed.
+UNUSABLE_STOP_REASONS = frozenset({"max_tokens", "refusal", "schema_enforcement_failed"})
+
+
+def unusable_stop_reason(message) -> Optional[str]:
+    """Return a short diagnostic if ``message`` stopped in a way that means
+    its content must be discarded, else ``None``. Check this before reading
+    or parsing ``message.content``."""
+    stop = getattr(message, "stop_reason", None)
+    if stop not in UNUSABLE_STOP_REASONS:
+        return None
+    if stop == "refusal":
+        details = getattr(message, "stop_details", None)
+        category = getattr(details, "category", None) if details else None
+        return f"refusal (category={category})"
+    return str(stop)
 
 
 def format_batch_error(result) -> str:
@@ -513,8 +542,13 @@ class ClaudeService:
         full_text: str,
         model: Optional[str] = None,
         max_tokens: int = 1024,
+        effort: Optional[str] = None,
     ) -> tuple[str, str]:
-        """Return (summary_text, model_used) for a single SMC section."""
+        """Return (summary_text, model_used) for a single SMC section.
+
+        ``effort`` sets ``output_config.effort`` on models that take it. Left
+        unset, the model's own default applies (``medium`` on the 5.6 models).
+        """
         model = model or settings.CLAUDE_CODE_SECTION_MODEL
         user_content = (
             f"Section: SMC {section_number}\n"
@@ -537,8 +571,15 @@ class ClaudeService:
         }
         if _supports_adaptive_thinking(model):
             kwargs["thinking"] = {"type": "adaptive"}
+            if effort:
+                kwargs["output_config"] = {"effort": effort}
 
         response = self.client.messages.create(**kwargs)
+        problem = unusable_stop_reason(response)
+        if problem:
+            raise RuntimeError(
+                f"Claude response for SMC {section_number} unusable: {problem}"
+            )
         return self._extract_text(response), response.model
 
     def summarize_legislation(
@@ -583,8 +624,14 @@ class ClaudeService:
             kwargs["thinking"] = {"type": "adaptive"}
 
         response = self.client.messages.create(**kwargs)
+        problem = unusable_stop_reason(response)
+        if problem:
+            raise RuntimeError(
+                f"Claude response for legislation {identifier} unusable: {problem}"
+            )
 
-        text = self._extract_text(response)
+        # With structured output the JSON is in the last text block.
+        text = self._extract_text(response, last=True)
         try:
             data = json.loads(text)
         except json.JSONDecodeError:
@@ -665,11 +712,13 @@ class ClaudeService:
         return summary
 
     @staticmethod
-    def _extract_text(response) -> str:
-        for block in response.content:
-            if block.type == "text":
-                return block.text
-        return ""
+    def _extract_text(response, last: bool = False) -> str:
+        # Read blocks by type, never by position: responses can begin with
+        # (possibly empty) ``thinking`` blocks.
+        texts = [block.text for block in response.content if block.type == "text"]
+        if not texts:
+            return ""
+        return texts[-1] if last else texts[0]
 
     @staticmethod
     def _bill_text(bill) -> str:

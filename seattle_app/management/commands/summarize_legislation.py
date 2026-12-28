@@ -14,7 +14,7 @@ Usage:
     python manage.py summarize_legislation --dry-run
     python manage.py summarize_legislation --force --limit 5
     python manage.py summarize_legislation --bill 'CB 121177'
-    python manage.py summarize_legislation --model claude-opus-4-8 --limit 5
+    python manage.py summarize_legislation --model claude-opus-5-6 --limit 5
 """
 from __future__ import annotations
 

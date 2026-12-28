@@ -41,8 +41,9 @@ logger = logging.getLogger(__name__)
 
 # Per-request token ceiling. Tagging is a tiny structured-JSON task — the output
 # is at most ~50 tokens (3 short tag strings). ``low`` effort is plenty for the
-# routing decision; non-Haiku models bound thinking via ``output_config.effort``
-# (Haiku doesn't accept the parameter at all).
+# routing decision. Thinking is bounded via ``output_config.effort`` on every
+# model that takes it (all current ones, Haiku 5.5 included); Haiku 4.5 and
+# older don't accept the parameter, so ``_supports_adaptive_thinking`` skips it.
 MAX_TOKENS_PER_REQUEST = 2048
 THINKING_EFFORT = "low"
 

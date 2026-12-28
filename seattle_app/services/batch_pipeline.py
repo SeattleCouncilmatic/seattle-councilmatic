@@ -33,7 +33,10 @@ from django.utils import timezone
 
 from seattle_app.logging_filters import run_key_var
 from seattle_app.models import BatchRun, PipelineRun
-from seattle_app.services.claude_service import format_batch_error
+from seattle_app.services.claude_service import (
+    format_batch_error,
+    unusable_stop_reason,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -253,10 +256,10 @@ class BatchPipelineCommand(BaseCommand):
     # ------------------------------------------------------------------ #
     @staticmethod
     def extract_text(message) -> str:
-        for block in message.content:
-            if block.type == "text":
-                return block.text
-        return ""
+        # Structured output puts the JSON in the last text block; read blocks
+        # by type, since a response can begin with ``thinking`` blocks.
+        texts = [b.text for b in message.content if b.type == "text"]
+        return texts[-1] if texts else ""
 
     def iter_json_results(self, results):
         """Yield ``(custom_id, data, model_version, error)`` per batch result.
@@ -271,6 +274,14 @@ class BatchPipelineCommand(BaseCommand):
                 yield cid, None, None, format_batch_error(result.result)
                 continue
             message = result.result.message
+            # Check the stop reason before parsing: a ``succeeded`` result can
+            # still be a refusal, a max_tokens cut-off, or (Sonnet 5.6) a
+            # ``schema_enforcement_failed`` stop whose JSON is empty or cut
+            # short. The row stays unprocessed, so the next cycle resends it.
+            problem = unusable_stop_reason(message)
+            if problem:
+                yield cid, None, None, f"unusable output (stop={problem})"
+                continue
             text = self.extract_text(message)
             if not text:
                 blocks = sorted({getattr(b, "type", "?") for b in message.content})

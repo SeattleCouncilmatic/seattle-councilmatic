@@ -69,6 +69,7 @@ from seattle_app.management.commands.clean_section_full_text import (
     _KEEP_MERGED,
 )
 from seattle_app.models import MunicipalCodeSection
+from seattle_app.services.claude_service import unusable_stop_reason
 
 import wordninja
 
@@ -256,6 +257,9 @@ class Command(BaseCommand):
             ],
             messages=[{"role": "user", "content": user_payload}],
         )
+        problem = unusable_stop_reason(message)
+        if problem:
+            raise ValueError(f"unusable output (stop={problem})")
         text = "".join(b.text for b in message.content if b.type == "text").strip()
         # Strip markdown fences if Haiku adds them despite the prompt.
         text = re.sub(r"^```(?:json)?\s*|\s*```$", "", text)

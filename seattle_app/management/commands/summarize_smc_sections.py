@@ -40,6 +40,7 @@ from seattle_app.services.claude_service import (
     SECTION_SYSTEM_PROMPT,
     _supports_adaptive_thinking,
     format_batch_error,
+    unusable_stop_reason,
 )
 
 logger = logging.getLogger(__name__)
@@ -256,6 +257,12 @@ class Command(BaseCommand):
                 continue
 
             message = result.result.message
+            # A refusal or a max_tokens cut-off can still carry partial text;
+            # don't save that as a summary.
+            problem = unusable_stop_reason(message)
+            if problem:
+                errors.append((section_number, f"unusable output (stop={problem})"))
+                continue
             summary_text = self._extract_text(message)
             if not summary_text:
                 # Common cause: `thinking: adaptive` ate the max_tokens
