@@ -140,11 +140,35 @@ If no real data tables are present, return tables: []."""
 
 USER_PROMPT = (
     "Extract the real data tables visible in the attached PDF page(s). "
-    "Return ONLY a JSON object with shape "
-    '{"tables": [{"title": str, "header_rows": [[str, ...]], '
-    '"body_rows": [[str, ...]], "footnotes": [str, ...]}]}. No prose '
-    "outside the JSON."
+    "Return an empty tables list when the pages hold none."
 )
+
+# Structured output: the API holds the reply to this shape, so the prompt no
+# longer has to spell it out and the fence-stripping / regex fallback below
+# is gone. A reply that never matches comes back as
+# stop_reason="schema_enforcement_failed", which unusable_stop_reason catches.
+_STRING_ROWS = {"type": "array", "items": {"type": "array", "items": {"type": "string"}}}
+TABLES_OUTPUT_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "tables": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "title": {"type": "string"},
+                    "header_rows": _STRING_ROWS,
+                    "body_rows": _STRING_ROWS,
+                    "footnotes": {"type": "array", "items": {"type": "string"}},
+                },
+                "required": ["title", "header_rows", "body_rows", "footnotes"],
+                "additionalProperties": False,
+            },
+        },
+    },
+    "required": ["tables"],
+    "additionalProperties": False,
+}
 
 
 # Markdown table row: starts and ends with `|` after stripping whitespace.
@@ -352,10 +376,6 @@ def _render_page_b64(page) -> str:
     buf = io.BytesIO()
     img.save(buf, format="PNG")
     return base64.b64encode(buf.getvalue()).decode()
-
-
-def _strip_json_fences(text: str) -> str:
-    return re.sub(r"^```(?:json)?\s*|\s*```$", "", text.strip())
 
 
 def _normalize_cell_counts(rows: list[list[str]]) -> list[list[str]]:
@@ -942,25 +962,19 @@ class Command(BaseCommand):
             "max_tokens": MAX_TOKENS,
             "system": SYSTEM_PROMPT,
             "messages": [{"role": "user", "content": content}],
+            "output_config": {
+                "format": {"type": "json_schema", "schema": TABLES_OUTPUT_SCHEMA},
+            },
         }
         if _supports_adaptive_thinking(model):
             params["thinking"] = {"type": "adaptive"}
-            params["output_config"] = {"effort": THINKING_EFFORT}
+            params["output_config"]["effort"] = THINKING_EFFORT
         resp = client.messages.create(**params)
         problem = unusable_stop_reason(resp)
         if problem:
             # Caller logs and skips the section (or tries the fallback model).
             raise RuntimeError(f"unusable output (stop={problem})")
-        text = "".join(b.text for b in resp.content if b.type == "text")
-        cleaned = _strip_json_fences(text)
-        try:
-            data = json.loads(cleaned)
-        except json.JSONDecodeError:
-            # Some models wrap the JSON in prose despite instructions; try
-            # to grab the outer object.
-            m = re.search(r"\{.*\}", cleaned, re.S)
-            if not m:
-                raise
-            data = json.loads(m.group(0))
-
+        # With structured output the JSON is the last text block.
+        texts = [b.text for b in resp.content if b.type == "text"]
+        data = json.loads(texts[-1] if texts else "")
         return data.get("tables") or []
