@@ -37,7 +37,7 @@ Usage
     python manage.py extract_smc_tables --all --limit 5 --dry-run
 
     # Try a different model (when Haiku misses something)
-    python manage.py extract_smc_tables --section 23.47A.004 --model claude-sonnet-4-6
+    python manage.py extract_smc_tables --section 23.47A.004 --model claude-sonnet-5-6
 
 Idempotent — re-runs skip sections whose tables already have body data.
 """
@@ -58,12 +58,22 @@ from django.core.management.base import BaseCommand, CommandError
 from django.db.models import Q
 
 from seattle_app.models import MunicipalCodeSection
+from seattle_app.services.claude_service import (
+    _supports_adaptive_thinking,
+    unusable_stop_reason,
+)
 
 logger = logging.getLogger(__name__)
 
 
-DEFAULT_MODEL = "claude-haiku-4-5-20251001"
-FALLBACK_MODEL = "claude-sonnet-4-6"
+DEFAULT_MODEL = "claude-haiku-5-5"
+FALLBACK_MODEL = "claude-sonnet-5-6"
+
+# Haiku 4.5 ran this with no thinking. Haiku 5.5 and Sonnet 5.6 always run
+# adaptive thinking (Sonnet 5.6 can't turn it off), so it is bounded with an
+# explicit effort level instead: ``low`` suits a transcription task like this
+# one. Both models default to ``medium`` if effort is omitted.
+THINKING_EFFORT = "low"
 
 # Pages are rendered at 150 DPI — empirically a good balance of legibility
 # (small-font cells in 23.47A.004's permission matrix still readable) and
@@ -78,8 +88,10 @@ GOOD_TABLE_BODY_ROWS = 3
 
 # Anthropic max_tokens for the response. The 23.47A.004 use-permissions
 # matrix is the worst case (multi-page, many rows × many columns); 8K
-# tokens covers it with margin.
-MAX_TOKENS = 8192
+# tokens of JSON covered it with margin on Haiku 4.5. Thinking now counts
+# toward the cap too, so it is doubled; only tokens actually produced are
+# billed. Stays under the SDK's non-streaming limit.
+MAX_TOKENS = 16000
 
 
 SYSTEM_PROMPT = """You are extracting tables from pages of the Seattle \
@@ -925,12 +937,20 @@ class Command(BaseCommand):
             })
         content.append({"type": "text", "text": USER_PROMPT})
 
-        resp = client.messages.create(
-            model=model,
-            max_tokens=MAX_TOKENS,
-            system=SYSTEM_PROMPT,
-            messages=[{"role": "user", "content": content}],
-        )
+        params = {
+            "model": model,
+            "max_tokens": MAX_TOKENS,
+            "system": SYSTEM_PROMPT,
+            "messages": [{"role": "user", "content": content}],
+        }
+        if _supports_adaptive_thinking(model):
+            params["thinking"] = {"type": "adaptive"}
+            params["output_config"] = {"effort": THINKING_EFFORT}
+        resp = client.messages.create(**params)
+        problem = unusable_stop_reason(resp)
+        if problem:
+            # Caller logs and skips the section (or tries the fallback model).
+            raise RuntimeError(f"unusable output (stop={problem})")
         text = "".join(b.text for b in resp.content if b.type == "text")
         cleaned = _strip_json_fences(text)
         try:

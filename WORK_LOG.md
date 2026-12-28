@@ -57,6 +57,17 @@ Parser corpus state (post-fix re-parse 2026-04-26 after `93cb885`): 7,435 sectio
 
 ## Done
 
+### LLM — Sonnet 5 → Sonnet 5.6, Haiku 4.5 → Haiku 5.5, anthropic SDK pinned to 2.x — 2026-12-28
+
+Every `claude-sonnet-5` default in `settings.py` is now `claude-sonnet-5-6`; `extract_smc_tables` moves from Haiku 4.5 / Sonnet 4.6 fallback to Haiku 5.5 / Sonnet 5.6 fallback. Bootstrap stays on Opus 4.8. `anthropic>=0.40.0` became `anthropic>=2.25.0,<3` (2.x sends API version `2026-10-21`, which rejects `temperature`/`top_p`/`top_k`; the code sends none). Non-obvious decisions:
+
+- **Check `stop_reason` before parsing.** Sonnet 5.6 can end a structured-output call with `schema_enforcement_failed` — a billed 200 (`succeeded` in a batch) whose JSON can be empty or cut short. `claude_service.unusable_stop_reason()` treats that, `refusal` and `max_tokens` as unusable; `iter_json_results`, `summarize_smc_sections`, `extract_smc_tables`, `seed_split_decisions` and the sync `ClaudeService` calls all check it first. In the batch commands the row stays unprocessed, so the next 6h cycle resends it (a resend can succeed). A row that keeps getting refused will be resent every cycle — watch `BatchRun.errors` for repeats.
+- **JSON comes from the last `text` block**, and blocks are always read by type: responses can open with empty `thinking` blocks.
+- **Thinking can't be turned off on Sonnet 5.6, and Haiku 5.5 thinks by default.** Effort is the only lever, and both default to `medium` (Sonnet 5 defaulted to `high`). The batch commands already set effort explicitly (`medium` or `low`), so their levels are unchanged; `extract_smc_tables` gained `effort: low` and its `max_tokens` went 8192 → 16000 because thinking now counts toward the cap. `seed_split_decisions` and the sync `ClaudeService` path still leave effort unset.
+- **`_supports_adaptive_thinking` now blocks only Haiku 4.5 and older** (`haiku-4`, `haiku-3`, `claude-3*`), so Haiku 5.5 gets `thinking: adaptive` + effort like every other model.
+- **No server-side refusal fallback.** The `fallbacks` parameter isn't accepted by the Batch API (where nearly all traffic is), and Haiku 5.5 has none.
+- **Before deploying:** `grep CLAUDE_ .env` on the box (see the Conventions note above) — a leftover pin would keep that pipeline off 5.6. The same text costs about 30% more tokens on Haiku 5.5 than Haiku 4.5; re-baseline any cost dashboards.
+
 ### Digests — Phase 2: templated digest composition + delivery over SMTP — 2026-07-10 (#235)
 
 `compose_digests` + `send_digest_batches` now produce real personalized weekly digests (no LLM yet), delivered test-to-self over SMTP. Non-obvious decisions:
