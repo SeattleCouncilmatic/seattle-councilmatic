@@ -77,12 +77,10 @@ class Command(BaseCommand):
             # Insert new people (only current ones)
             cursor.execute(
                 """
-                INSERT INTO councilmatic_core_person (person_id, slug, headshot, councilmatic_biography, is_current)
+                INSERT INTO councilmatic_core_person (person_id, slug, is_current)
                 SELECT
                     person_id,
                     slug,
-                    '' as headshot,
-                    NULL as councilmatic_biography,
                     TRUE as is_current
                 FROM (
                     SELECT DISTINCT

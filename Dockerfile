@@ -23,8 +23,9 @@ RUN apt-get update && \
 RUN mkdir /app
 WORKDIR /app
 
-COPY ./requirements.txt /app/requirements.txt
-RUN pip install -r requirements.txt
+COPY ./requirements.txt ./requirements-nodeps.txt /app/
+RUN pip install -r requirements.txt && \
+	pip install --no-deps -r requirements-nodeps.txt
 
 COPY . /app
 
